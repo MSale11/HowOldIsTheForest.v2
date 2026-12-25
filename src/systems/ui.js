@@ -1,6 +1,7 @@
 import { ANOMALIES, SPECIES, TIMELINE, UNLOCKS } from '../domain/content.js';
 import { calculateDelivery, createCargo } from '../domain/economy.js';
 import { getLevel, getLevelProgress } from '../domain/state.js';
+import { ASSET_ANOMALIES, ASSET_SPECIES } from './assets.js';
 
 export class GameUI {
   constructor() {
@@ -186,6 +187,9 @@ export class GameUI {
     }
     const definition = ANOMALIES[anomaly.type];
     prompt.classList.remove('hidden');
+    const preview = this.el('anomaly-preview');
+    preview.src = `/textures/ring_${ASSET_SPECIES[tree.species]}_${ASSET_ANOMALIES[anomaly.type]}.png`;
+    preview.alt = `${definition.name} an ${SPECIES[tree.species].name}`;
     this.el('anomaly-swatch').style.background = definition.color;
     this.el('anomaly-name').textContent = `${definition.name}${anomaly.marked ? ' · markiert' : ''}`;
     this.el('anomaly-description').textContent = anomaly.marked ? 'Diese Spur ist für die Kapselauswertung vorgemerkt.' : definition.description;

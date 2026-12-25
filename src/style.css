@@ -110,6 +110,7 @@ kbd { display: inline-flex; min-width: 24px; min-height: 23px; padding: 3px 6px;
 .ring-counter em { color: var(--muted); font: normal 16px Inter, sans-serif; }
 .ring-counter p { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
 .anomaly-prompt { position: absolute; left: 50%; bottom: 68px; transform: translateX(-50%); width: min(520px, calc(100% - 48px)); padding: 14px 16px; display: flex; align-items: center; gap: 13px; border-color: rgba(231, 183, 93, 0.45); border-radius: 10px; }
+.anomaly-preview { width: 62px; height: 62px; flex: 0 0 62px; border: 1px solid rgba(231, 183, 93, 0.45); border-radius: 50%; object-fit: cover; background: #6f4d30; }
 .anomaly-prompt > span { width: 9px; height: 42px; border-radius: 5px; background: var(--amber); box-shadow: 0 0 16px currentColor; }
 .anomaly-prompt > div { flex: 1; }
 .anomaly-prompt small { color: var(--amber); font-size: 8px; letter-spacing: 0.14em; }

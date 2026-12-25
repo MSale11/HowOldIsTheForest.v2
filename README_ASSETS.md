@@ -31,7 +31,6 @@ assets/
 textures/
   ring_{art}.png                          Ring-Textur je Art (512x512, 20 Varianten gesamt)
   ring_{art}_{anomalie}.png               Varianten: brand, sturm, frost, bernstein
-preview_models.png, preview_textures.png   Rendervorschauen
 ```
 
 ## Anomalie-Zuordnung (aus GDD Abschnitt 3.3)
@@ -72,3 +71,16 @@ Babylon.js: `BABYLON.SceneLoader.ImportMeshAsync("", "assets/", "kapsel.glb", sc
   MeshStandardMaterial/Emissive-Map so belassen.
 - **Performance:** Alle Assets < 800 Dreiecke; Bäume/Props lassen sich per
   InstancedMesh massenhaft streuen.
+
+## Implementierung im Web-Prototyp
+
+- `src/systems/assets.js` lädt alle GLB-Modelle und PNG-Texturen vor dem Spielstart.
+  Fehlende Dateien werden protokolliert; prozedurale Ersatzmodelle bleiben aktiv.
+- Bäume, Stümpfe, Camp, Streu-Props, Werkzeuge, Rutschen und Seilbahnen verwenden
+  die GLBs. Geometrie und Materialien werden pro Instanz geklont.
+- Die Basisdateien `ring_{art}.png` bilden den Querschnitt. Anomalien werden an ihren
+  logischen Radialpositionen gezeichnet, damit Bild und Maus-Raycast übereinstimmen.
+- Die Varianten `_brand`, `_sturm`, `_frost` und `_bernstein` werden für Stumpf- und
+  UI-Vorschauen verwendet. Intern gilt die Zuordnung `storm` → `sturm` und
+  `amber` → `bernstein`.
+- Audiodateien sind nicht Teil dieses Packs; der Sound bleibt prozedural per WebAudio.

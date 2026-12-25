@@ -6,7 +6,7 @@ Ein cozy 3D-Wirtschafts- und Erkundungsspiel: Bäume fällen, ihre Jahresringe l
 
 ## Schnellstart
 
-Voraussetzung ist eine aktuelle Node.js-22-Version und ein PC-Browser mit Maus und Tastatur.
+Voraussetzung ist Node.js 22.12 oder neuer und ein PC-Browser mit Maus und Tastatur. Die GLB-Modelle und Ring-Texturen werden beim Start automatisch geladen; der Start-Button zeigt den Fortschritt.
 
 ```bash
 npm install
@@ -97,7 +97,7 @@ npm run test:e2e
 
 Auf einem nackten Linux-System können zusätzlich `npx playwright install-deps chromium` nötig sein. Die E2E-Tests starten ausschließlich einen lokalen Server auf `127.0.0.1:4173` und prüfen:
 
-- 3D-Start, Rendern und WASD-Bewegung ohne Browserfehler
+- 3D-Start, vollständig laden aller 41 GLB-Modelle und 20 Texturen sowie WASD- und A/D-Bewegung ohne Browserfehler
 - Fällen, Block-Entscheidung, Kapsel-Lieferschein und Auszahlung
 - echten Maus-Raycast am 3D-Querschnitt, Klick-Markierung und Chronik-Wachstum
 - Segmentbau, Rotation, Duplizier-Fortsatz, Freischaltung und Rückbau
@@ -109,12 +109,15 @@ Auf einem nackten Linux-System können zusätzlich `npx playwright install-deps 
 src/domain/       Reine Regeln für Wald, Ringe, Ökonomie und Progression
 src/systems/      Three.js-Welt, Spieler, Terrain, Logistik, Audio und UI
 src/game.js       Interaction- und Spielzustands-Orchestrierung
-src/main.js       Browser-Einstieg
+src/main.js       Browser-Einstieg und Asset-Ladevorgang
+assets/           GLB-Modelle für Bäume, Camp, Werkzeuge und Logistik
+textures/         Ring-Basistexturen und Anomalie-Vorschauen
+README_ASSETS.md  Asset-Pack-Dokumentation und Zuordnungen
 tests/            Vitest-Unit-Tests
 e2e/              Playwright-Browser-Tests
 ```
 
-Alle Geometrien, Ring-Texturen und Sounds werden lokal zur Laufzeit erzeugt. Es werden keine externen Assets oder Laufzeit-APIs benötigt.
+Die GLB-Modelle und PNG-Texturen werden lokal aus `assets/` und `textures/` geladen. Fehlt ein Asset, bleibt die prozedurale Standardgrafik als Fallback aktiv. Die Anomalien werden weiterhin an ihren logischen Positionen gezeichnet, damit sichtbare Markierung und Maus-Raycast exakt zusammenpassen. Sounds werden prozedural per WebAudio erzeugt; es werden keine externen Laufzeit-APIs benötigt.
 
 ## Bewusste Prototyp-Grenzen
 
