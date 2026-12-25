@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ANOMALIES, SPECIES } from '../domain/content.js';
 import { createRng, randomRange } from '../domain/rng.js';
 import { Terrain } from './terrain.js';
+import { ASSET_ANOMALIES, ASSET_SPECIES } from './assets.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);
@@ -21,8 +22,9 @@ function disposeGroup(group) {
 }
 
 export class ForestWorld {
-  constructor(canvas, trees) {
+  constructor(canvas, trees, assets = null) {
     this.canvas = canvas;
+    this.assets = assets;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -35,6 +37,7 @@ export class ForestWorld {
     this.scene.background = new THREE.Color(0x91ae9c);
     this.scene.fog = new THREE.Fog(0x91ae9c, 58, 165);
     this.camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 350);
+    this.scene.add(this.camera);
     this.terrain = new Terrain(this.scene);
     this.treeViews = new Map();
     this.effects = [];
@@ -43,6 +46,7 @@ export class ForestWorld {
     this.ghostSignature = '';
     this.terrainGhost = null;
     this.capsulePulse = 0;
+    this.cableHeight = assets?.hasModel('seilbahn_anker') ? 6.1 : 4.55;
     this.raycaster = new THREE.Raycaster();
     this.setupLights();
     this.createScenery();
@@ -58,7 +62,7 @@ export class ForestWorld {
     const sun = new THREE.DirectionalLight(0xffe2ac, 3.1);
     sun.position.set(-38, 58, 28);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.camera.left = -48;
     sun.shadow.camera.right = 48;
     sun.shadow.camera.top = 48;
@@ -109,6 +113,27 @@ export class ForestWorld {
     rocks.receiveShadow = true;
     this.scene.add(rocks);
 
+    if (this.assets?.hasModel('stein')) {
+      rocks.visible = false;
+      for (let index = 0; index < 28; index += 1) {
+        const x = randomRange(rng, -82, 82);
+        const z = randomRange(rng, -82, 82);
+        const scale = randomRange(rng, 0.45, 1.65);
+        const model = this.assets.create('stein', { scale, rotationY: randomRange(rng, 0, Math.PI * 2), castShadow: false });
+        model.position.set(x, this.terrain.heightAt(x, z), z);
+        this.scene.add(model);
+      }
+    }
+    for (let index = 0; index < 30; index += 1) {
+      const x = randomRange(rng, -78, 78);
+      const z = randomRange(rng, -78, 78);
+      if (Math.hypot(x, z) < 12) continue;
+      const model = this.assets?.create('busch', { scale: randomRange(rng, 0.65, 1.5), rotationY: randomRange(rng, 0, Math.PI * 2), castShadow: false });
+      if (!model) break;
+      model.position.set(x, this.terrain.heightAt(x, z), z);
+      this.scene.add(model);
+    }
+
     const mountainMaterial = standardMaterial(0x526f60);
     for (let index = 0; index < 22; index += 1) {
       const angle = index / 22 * Math.PI * 2;
@@ -150,6 +175,17 @@ export class ForestWorld {
       light.position.set(Math.cos(angle) * 3.25, 0.18, Math.sin(angle) * 3.25);
       capsule.add(light);
     }
+    const capsuleModel = this.assets?.create('kapsel', { height: 4.8 });
+    if (capsuleModel) {
+      for (const child of capsule.children) child.visible = false;
+      capsule.add(capsuleModel);
+      this.capsuleLid = new THREE.Group();
+      this.capsuleLid.position.y = 4.35;
+      const statusLight = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd77e }));
+      this.capsuleLid.add(statusLight);
+      capsule.add(this.capsuleLid);
+      this.capsuleLidBaseY = this.capsuleLid.position.y;
+    }
     this.camp.add(capsule);
     this.capsule = capsule;
 
@@ -181,6 +217,11 @@ export class ForestWorld {
     terminalScreen.position.set(0, 1.25, 0.05);
     terminalScreen.rotation.x = -0.35;
     consoleGroup.add(terminalScreen);
+    const terminalModel = this.assets?.create('terminal', { height: 1.8 });
+    if (terminalModel) {
+      for (const child of consoleGroup.children) child.visible = false;
+      consoleGroup.add(terminalModel);
+    }
     this.camp.add(consoleGroup);
 
     const workbench = new THREE.Group();
@@ -196,25 +237,49 @@ export class ForestWorld {
     this.stageTwoBlade = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 6, 20), standardMaterial(0x8d9a8f, { metalness: 0.65 }));
     this.stageTwoBlade.position.set(0, 1.55, 0);
     workbench.add(this.stageTwoBlade);
+    const workbenchModel = this.assets?.create('schneidetisch', { height: 2.1 });
+    if (workbenchModel) {
+      for (const child of workbench.children) child.visible = false;
+      workbench.add(workbenchModel);
+      this.stageTwoBlade = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.07, 6, 20), standardMaterial(0x8d9a8f, { metalness: 0.65 }));
+      this.stageTwoBlade.position.set(0, 2.15, 0);
+      workbench.add(this.stageTwoBlade);
+    }
     this.camp.add(workbench);
 
-    const railMaterial = standardMaterial(0x59645c, { metalness: 0.55 });
-    for (const x of [8.2, 9.4]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 14), railMaterial);
-      rail.position.set(x, this.terrain.heightAt(x, 0) + 0.15, 0);
-      this.camp.add(rail);
+    const railModel = this.assets?.create('schiene_segment', { scaleVector: new THREE.Vector3(1, 1, 1.2) });
+    if (railModel) {
+      for (let index = 0; index < 4; index += 1) {
+        const segment = index === 0 ? railModel : this.assets.create('schiene_segment', { scaleVector: new THREE.Vector3(1, 1, 1.2) });
+        const z = -6 + index * 4;
+        segment.position.set(8.8, this.terrain.heightAt(8.8, z) + 0.05, z);
+        this.camp.add(segment);
+      }
+    } else {
+      const railMaterial = standardMaterial(0x59645c, { metalness: 0.55 });
+      for (const x of [8.2, 9.4]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 14), railMaterial);
+        rail.position.set(x, this.terrain.heightAt(x, 0) + 0.15, 0);
+        this.camp.add(rail);
+      }
+      for (let index = 0; index < 8; index += 1) {
+        const tie = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 0.25), standardMaterial(0x5d4634));
+        tie.position.set(8.8, this.terrain.heightAt(8.8, -6 + index * 1.7) + 0.08, -6 + index * 1.7);
+        this.camp.add(tie);
+      }
     }
-    for (let index = 0; index < 8; index += 1) {
-      const tie = new THREE.Mesh(new THREE.BoxGeometry(2, 0.1, 0.25), standardMaterial(0x5d4634));
-      tie.position.set(8.8, this.terrain.heightAt(8.8, -6 + index * 1.7) + 0.08, -6 + index * 1.7);
-      this.camp.add(tie);
-    }
-    for (let index = 0; index < 4; index += 1) {
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), standardMaterial(0x8a6844));
-      crate.position.set(-3 + index * 1.25, this.terrain.heightAt(-3 + index * 1.25, 6) + 0.55, 6);
-      crate.rotation.y = index * 0.17;
-      crate.castShadow = true;
-      this.camp.add(crate);
+    const storage = this.assets?.create('lager', { width: 4, rotationY: 0.15 });
+    if (storage) {
+      storage.position.set(-1.5, this.terrain.heightAt(-1.5, 6), 6);
+      this.camp.add(storage);
+    } else {
+      for (let index = 0; index < 4; index += 1) {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), standardMaterial(0x8a6844));
+        crate.position.set(-3 + index * 1.25, this.terrain.heightAt(-3 + index * 1.25, 6) + 0.55, 6);
+        crate.rotation.y = index * 0.17;
+        crate.castShadow = true;
+        this.camp.add(crate);
+      }
     }
   }
 
@@ -233,27 +298,32 @@ export class ForestWorld {
     const center = 256;
     const maxRadius = 232;
     const rng = createRng(`${tree.id}-rings`);
-    const baseColors = { pioneer: '#c99b68', oak: '#b98b5e', cedar: '#d2a06a', mammoth: '#a87e55' };
-    const gradient = context.createRadialGradient(center, center, 8, center, center, maxRadius);
-    gradient.addColorStop(0, '#e0b77d');
-    gradient.addColorStop(1, baseColors[tree.species]);
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 512, 512);
-    const ringCount = Math.min(170, Math.max(35, Math.round(tree.age * 0.55)));
-    for (let index = 1; index <= ringCount; index += 1) {
-      const radius = index / ringCount * maxRadius;
-      context.beginPath();
-      context.strokeStyle = index % 3 === 0 ? 'rgba(83,52,32,0.52)' : 'rgba(108,67,38,0.32)';
-      context.lineWidth = randomRange(rng, 0.7, 2.1);
-      context.arc(center + Math.sin(index * 0.7) * 1.8, center + Math.cos(index * 0.43) * 1.5, radius, 0, Math.PI * 2);
-      context.stroke();
-    }
-    context.strokeStyle = 'rgba(74,48,34,0.72)';
-    context.lineWidth = 2;
-    for (const radius of [13, 20, 28]) {
-      context.beginPath();
-      context.arc(center, center, radius, 0, Math.PI * 2);
-      context.stroke();
+    const baseTexture = this.assets?.getTexture(`ring_${ASSET_SPECIES[tree.species]}`);
+    if (baseTexture?.image) {
+      context.drawImage(baseTexture.image, 0, 0, 512, 512);
+    } else {
+      const baseColors = { pioneer: '#c99b68', oak: '#b98b5e', cedar: '#d2a06a', mammoth: '#a87e55' };
+      const gradient = context.createRadialGradient(center, center, 8, center, center, maxRadius);
+      gradient.addColorStop(0, '#e0b77d');
+      gradient.addColorStop(1, baseColors[tree.species]);
+      context.fillStyle = gradient;
+      context.fillRect(0, 0, 512, 512);
+      const ringCount = Math.min(170, Math.max(35, Math.round(tree.age * 0.55)));
+      for (let index = 1; index <= ringCount; index += 1) {
+        const radius = index / ringCount * maxRadius;
+        context.beginPath();
+        context.strokeStyle = index % 3 === 0 ? 'rgba(83,52,32,0.52)' : 'rgba(108,67,38,0.32)';
+        context.lineWidth = randomRange(rng, 0.7, 2.1);
+        context.arc(center + Math.sin(index * 0.7) * 1.8, center + Math.cos(index * 0.43) * 1.5, radius, 0, Math.PI * 2);
+        context.stroke();
+      }
+      context.strokeStyle = 'rgba(74,48,34,0.72)';
+      context.lineWidth = 2;
+      for (const radius of [13, 20, 28]) {
+        context.beginPath();
+        context.arc(center, center, radius, 0, Math.PI * 2);
+        context.stroke();
+      }
     }
     for (const anomaly of tree.anomaliesRevealed ? tree.anomalies : []) {
       const radius = anomaly.radius * maxRadius;
@@ -367,6 +437,19 @@ export class ForestWorld {
         standing.add(resin);
       }
     }
+    let activeCrown = crown;
+    const assetName = ASSET_SPECIES[tree.species];
+    const [minimumAge, maximumAge] = definition.ageRange;
+    const variant = tree.age >= (minimumAge + maximumAge) / 2 ? 'alt' : 'jung';
+    const treeModel = this.assets?.create(`${assetName}_${variant}`, { height: tree.height, rotationY: (tree.x + tree.z) * 0.17 });
+    if (treeModel) {
+      for (const child of standing.children) child.visible = false;
+      standing.add(treeModel);
+      activeCrown = treeModel;
+      treeModel.traverse((child) => {
+        child.userData.treeId = tree.id;
+      });
+    }
     this.scene.add(standing);
 
     const stump = new THREE.Group();
@@ -376,15 +459,23 @@ export class ForestWorld {
     stumpMesh.castShadow = true;
     stumpMesh.userData.treeId = tree.id;
     stump.add(stumpMesh);
+    let stumpTopY = 0.56;
+    const anomalyVariant = tree.anomalies.length === 1 ? `_${ASSET_ANOMALIES[tree.anomalies[0].type]}` : '';
+    const stumpModel = this.assets?.create(`stumpf_${assetName}${anomalyVariant}`, { width: tree.radius * 2 });
+    if (stumpModel) {
+      stumpMesh.visible = false;
+      stump.add(stumpModel);
+      stumpTopY = stumpModel.userData.assetSize.y + 0.02;
+    }
     const ringTexture = this.createRingTexture(tree);
-    const crossSection = new THREE.Mesh(new THREE.CircleGeometry(tree.radius * 0.9, 64), new THREE.MeshBasicMaterial({ map: ringTexture, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const crossSection = new THREE.Mesh(new THREE.CircleGeometry(tree.radius, 64), new THREE.MeshBasicMaterial({ map: ringTexture, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 }));
     crossSection.rotation.x = -Math.PI / 2;
-    crossSection.position.y = 0.56;
+    crossSection.position.y = stumpTopY;
     crossSection.userData.treeId = tree.id;
     stump.add(crossSection);
     stump.visible = false;
     this.scene.add(stump);
-    this.treeViews.set(tree.id, { standing, stump, crossSection, crown, basePosition, barkMaterial, log: null, cargoGroup: null, logLength: 0 });
+    this.treeViews.set(tree.id, { standing, stump, crossSection, crown: activeCrown, basePosition, barkMaterial, stumpTopY, assetModel: treeModel ?? null, stumpModel: stumpModel ?? null, log: null, cargoGroup: null, logLength: 0 });
   }
 
   setTarget(tree, valid = true) {
@@ -435,7 +526,7 @@ export class ForestWorld {
 
   getStumpPosition(tree) {
     const view = this.treeViews.get(tree.id);
-    return view.basePosition.clone().add(new THREE.Vector3(0, 0.56, 0));
+    return view.basePosition.clone().add(new THREE.Vector3(0, view.stumpTopY, 0));
   }
 
   getCargoPosition(tree) {
@@ -447,13 +538,27 @@ export class ForestWorld {
   setCargoTransform(tree, position, quaternion = null) {
     const view = this.treeViews.get(tree.id);
     if (!view.cargoGroup) return;
+    const airborne = position.y - this.terrain.heightAt(position.x, position.z) > 3;
     view.cargoGroup.position.copy(position);
+    if (airborne && view.cableCabin) view.cargoGroup.position.y -= 1.15;
     if (quaternion) view.cargoGroup.quaternion.copy(quaternion);
+    if (view.cableCabin) {
+      view.cableCabin.visible = airborne;
+      view.cableCabin.position.copy(position);
+      view.cableCabin.position.y -= view.cableCabin.userData.assetSize.y;
+    }
   }
 
   applyDecision(tree, decision) {
     const view = this.treeViews.get(tree.id);
     if (view.cargoGroup) this.scene.remove(view.cargoGroup);
+    if (view.cableCabin) this.scene.remove(view.cableCabin);
+    const cableCabin = this.assets?.create('seilbahn_kafig', { scale: 0.5 }) ?? null;
+    if (cableCabin) {
+      cableCabin.visible = false;
+      this.scene.add(cableCabin);
+    }
+    view.cableCabin = cableCabin;
     const group = new THREE.Group();
     group.position.copy(view.log.position);
     group.quaternion.copy(view.log.quaternion);
@@ -489,6 +594,10 @@ export class ForestWorld {
     const position = view.cargoGroup.position.clone();
     this.scene.remove(view.cargoGroup);
     view.cargoGroup.visible = false;
+    if (view.cableCabin) {
+      this.scene.remove(view.cableCabin);
+      view.cableCabin.visible = false;
+    }
     this.spawnParticles(position, 0xe7b75d, 18);
   }
 
@@ -499,38 +608,51 @@ export class ForestWorld {
     if (type === 'chute') {
       group.position.copy(start).add(end).multiplyScalar(0.5);
       group.quaternion.setFromUnitVectors(FORWARD, direction.clone().normalize());
-      const wood = standardMaterial(0x8b6543);
-      const base = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.16, length), wood);
-      base.castShadow = true;
-      base.receiveShadow = true;
-      group.add(base);
-      for (const side of [-1, 1]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, length), standardMaterial(0xa47a4e));
-        rail.position.set(side * 1.08, 0.3, 0);
-        rail.castShadow = true;
-        group.add(rail);
-      }
-      for (const z of [-length * 0.35, length * 0.35]) {
-        const support = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.25, 5), standardMaterial(0x5c4634));
-        support.position.set(0, -0.62, z);
-        group.add(support);
+      const chuteModel = this.assets?.create('rutsche_segment', { scaleVector: new THREE.Vector3(0.75, 1, length / 4) });
+      if (chuteModel) {
+        group.add(chuteModel);
+      } else {
+        const wood = standardMaterial(0x8b6543);
+        const base = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.16, length), wood);
+        base.castShadow = true;
+        base.receiveShadow = true;
+        group.add(base);
+        for (const side of [-1, 1]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, length), standardMaterial(0xa47a4e));
+          rail.position.set(side * 1.08, 0.3, 0);
+          rail.castShadow = true;
+          group.add(rail);
+        }
+        for (const z of [-length * 0.35, length * 0.35]) {
+          const support = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 1.25, 5), standardMaterial(0x5c4634));
+          support.position.set(0, -0.62, z);
+          group.add(support);
+        }
       }
     } else {
       const towerMaterial = standardMaterial(0x6c7468, { metalness: 0.45 });
       for (const point of [start, end]) {
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.22, 4.8, 6), towerMaterial);
-        tower.position.copy(point).add(new THREE.Vector3(0, 2.4, 0));
-        tower.castShadow = true;
-        group.add(tower);
-        const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.18), towerMaterial);
-        crossbar.position.copy(point).add(new THREE.Vector3(0, 4.55, 0));
-        group.add(crossbar);
+        const anchor = this.assets?.create('seilbahn_anker', { height: this.cableHeight + 0.4 });
+        if (anchor) {
+          anchor.position.copy(point);
+          group.add(anchor);
+        } else {
+          const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.22, 4.8, 6), towerMaterial);
+          tower.position.copy(point).add(new THREE.Vector3(0, 2.4, 0));
+          tower.castShadow = true;
+          group.add(tower);
+          const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.14, 0.18), towerMaterial);
+          crossbar.position.copy(point).add(new THREE.Vector3(0, this.cableHeight, 0));
+          group.add(crossbar);
+        }
       }
-      const cablePoints = [start.clone().add(new THREE.Vector3(0, 4.55, 0)), end.clone().add(new THREE.Vector3(0, 4.55, 0))];
+      const cablePoints = [start.clone().add(new THREE.Vector3(0, this.cableHeight, 0)), end.clone().add(new THREE.Vector3(0, this.cableHeight, 0))];
       const cable = new THREE.Line(new THREE.BufferGeometry().setFromPoints(cablePoints), new THREE.LineBasicMaterial({ color: 0x303a34 }));
       group.add(cable);
-      const carriage = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.35, 0.8), standardMaterial(0xd5a34f, { metalness: 0.35 }));
+      const cabin = this.assets?.create('seilbahn_kafig', { scale: 0.65 });
+      const carriage = cabin ?? new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.35, 0.8), standardMaterial(0xd5a34f, { metalness: 0.35 }));
       carriage.position.copy(cablePoints[0]);
+      if (cabin) carriage.position.y -= cabin.userData.assetSize.y;
       group.add(carriage);
     }
     if (ghost) {
@@ -585,7 +707,7 @@ export class ForestWorld {
 
   getTransportPosition(segment, t) {
     const position = segment.start.clone().lerp(segment.end, THREE.MathUtils.clamp(t, 0, 1));
-    position.y += segment.type === 'cable' ? 4.15 : 0.55;
+    position.y += segment.type === 'cable' ? this.cableHeight : 0.55;
     return position;
   }
 
@@ -611,10 +733,29 @@ export class ForestWorld {
     const hits = this.raycaster.intersectObject(view.crossSection, false);
     if (hits.length === 0) return null;
     const local = view.crossSection.worldToLocal(hits[0].point.clone());
-    const radius = tree.radius * 0.9;
+    const radius = tree.radius;
     const point = { x: local.x / radius, y: local.y / radius };
     if (Math.hypot(point.x, point.y) > 1.04) return null;
     return point;
+  }
+
+  setAnalysisTool(visible) {
+    if (visible && !this.analysisTool) {
+      const tool = this.assets?.create('lupe', { scale: 0.8 });
+      if (tool) {
+        tool.position.set(0.35, -0.32, -0.7);
+        tool.rotation.set(-0.2, 0.35, 0.1);
+        tool.traverse((child) => {
+          if (!child.isMesh) return;
+          child.renderOrder = 999;
+          child.material.depthTest = false;
+          child.material.depthWrite = false;
+        });
+        this.camera.add(tool);
+        this.analysisTool = tool;
+      }
+    }
+    if (this.analysisTool) this.analysisTool.visible = visible;
   }
 
   prepareAnalysis() {

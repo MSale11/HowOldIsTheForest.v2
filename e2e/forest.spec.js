@@ -62,14 +62,27 @@ test('starts the 3D world without browser errors', async ({ page }) => {
   const info = await page.evaluate(() => ({
     trees: window.__FOREST_GAME__.trees.length,
     species: new Set(window.__FOREST_GAME__.trees.map((tree) => tree.species)).size,
-    meshes: window.__FOREST_GAME__.world.renderer.info.render.calls
+    meshes: window.__FOREST_GAME__.world.renderer.info.render.calls,
+    assetFailures: window.__FOREST_GAME__.assets.failures,
+    modelAssets: window.__FOREST_GAME__.assets.models.size,
+    treeAssets: [...window.__FOREST_GAME__.world.treeViews.values()].filter((view) => view.assetModel).length,
+    stumpAssets: [...window.__FOREST_GAME__.world.treeViews.values()].filter((view) => view.stumpModel).length,
+    textureAssets: window.__FOREST_GAME__.assets.textures.size
   }));
   expect(info.trees).toBeGreaterThan(45);
   expect(info.species).toBe(4);
   expect(info.meshes).toBeGreaterThan(20);
+  expect(info.assetFailures).toEqual([]);
+  expect(info.modelAssets).toBe(41);
+  expect(info.treeAssets).toBe(info.trees);
+  expect(info.stumpAssets).toBe(info.trees);
+  expect(info.textureAssets).toBe(20);
   const beforeMove = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
   await page.keyboard.down('w');
-  await page.waitForTimeout(350);
+  await page.waitForFunction((before) => {
+    const position = window.__FOREST_GAME__.player.position;
+    return Math.hypot(position.x - before[0], position.z - before[2]) > 0.25;
+  }, beforeMove, { timeout: 8000 });
   await page.keyboard.up('w');
   const afterMove = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
   expect(Math.hypot(afterMove[0] - beforeMove[0], afterMove[2] - beforeMove[2])).toBeGreaterThan(0.1);
@@ -80,7 +93,10 @@ test('starts the 3D world without browser errors', async ({ page }) => {
   });
   const beforeRight = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
   await page.keyboard.down('d');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(({ before, direction }) => {
+    const position = window.__FOREST_GAME__.player.position;
+    return (position.x - before[0]) * direction.x + (position.z - before[2]) * direction.z > 0.25;
+  }, { before: beforeRight, direction: right }, { timeout: 8000 });
   await page.keyboard.up('d');
   await page.waitForTimeout(300);
   const afterRight = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
@@ -88,7 +104,10 @@ test('starts the 3D world without browser errors', async ({ page }) => {
   expect(rightDot).toBeGreaterThan(0.1);
   const beforeLeft = afterRight;
   await page.keyboard.down('a');
-  await page.waitForTimeout(300);
+  await page.waitForFunction(({ before, direction }) => {
+    const position = window.__FOREST_GAME__.player.position;
+    return (position.x - before[0]) * direction.x + (position.z - before[2]) * direction.z < -0.25;
+  }, { before: beforeLeft, direction: right }, { timeout: 8000 });
   await page.keyboard.up('a');
   await page.waitForTimeout(300);
   const afterLeft = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
@@ -179,7 +198,7 @@ test('marks ring anomalies and grows the planet chronicle', async ({ page }) => 
     const tree = game.trees.find((item) => item.id === 'tree-3');
     const anomaly = tree.anomalies[0];
     const view = game.world.treeViews.get(tree.id);
-    const radius = tree.radius * 0.9;
+    const radius = tree.radius;
     const point = game.player.position.clone().set(Math.cos(anomaly.angle) * anomaly.radius * radius, Math.sin(anomaly.angle) * anomaly.radius * radius, 0);
     view.crossSection.localToWorld(point);
     point.project(game.world.camera);
@@ -241,8 +260,11 @@ test('builds, rotates, unlocks and dismantles logistics segments', async ({ page
     game.placeSegment();
     const count = game.segments.length;
     const types = game.segments.map((segment) => segment.type);
-    game.dismantleSegment();
-    return { first, lockedType, count, types, afterDismantle: game.segments.length, creditsAfterDismantle: game.state.credits };
+    const assetNames = [];
+    game.world.scene.traverse((object) => {
+      if (object.userData.assetName) assetNames.push(object.userData.assetName);
+    });
+    return { first, lockedType, count, types, assetNames };
   });
   expect(built.first.valid).toBe(true);
   expect(built.first.count).toBe(1);
@@ -252,8 +274,16 @@ test('builds, rotates, unlocks and dismantles logistics segments', async ({ page
   expect(built.lockedType).toBe('chute');
   expect(built.count).toBe(2);
   expect(built.types).toEqual(['chute', 'cable']);
-  expect(built.afterDismantle).toBe(1);
-  expect(built.creditsAfterDismantle).toBe(165);
+  expect(built.assetNames).toEqual(expect.arrayContaining(['rutsche_segment', 'seilbahn_anker', 'seilbahn_kafig']));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: '/tmp/forest-logistics.png' });
+  const dismantled = await page.evaluate(() => {
+    const game = window.__FOREST_GAME__;
+    game.dismantleSegment();
+    return { afterDismantle: game.segments.length, creditsAfterDismantle: game.state.credits };
+  });
+  expect(dismantled.afterDismantle).toBe(1);
+  expect(dismantled.creditsAfterDismantle).toBe(165);
   expect(errors).toEqual([]);
 });
 

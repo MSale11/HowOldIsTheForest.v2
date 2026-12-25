@@ -1,10 +1,11 @@
 import * as THREE from 'three';
 
 export class Player {
-  constructor(scene, camera, terrain) {
+  constructor(scene, camera, terrain, assets = null) {
     this.scene = scene;
     this.camera = camera;
     this.terrain = terrain;
+    this.assets = assets;
     this.yaw = Math.PI;
     this.pitch = 0.38;
     this.position = new THREE.Vector3(0, terrain.heightAt(0, 12), 12);
@@ -51,8 +52,29 @@ export class Player {
       group.add(arm);
       if (side === 1) group.userData.arm = arm;
     }
+    const scanner = this.assets?.create('scanner', { scale: 0.55 }) ?? null;
+    if (scanner) {
+      scanner.position.set(0.48, 1.05, 0.32);
+      scanner.rotation.set(-0.35, 0.2, -0.15);
+      group.add(scanner);
+    }
+    const saw = this.assets?.create('saege', { scale: 0.45 }) ?? null;
+    if (saw) {
+      saw.position.set(0.35, 1.05, 0.28);
+      saw.rotation.set(0.1, 0.15, -0.25);
+      group.add(saw);
+    }
+    group.userData.tools = { scanner, saw };
     group.userData.legs = legs;
     return group;
+  }
+
+  setTool(tool) {
+    this.tool = tool;
+    if (!this.mesh.userData.tools) return;
+    const { scanner, saw } = this.mesh.userData.tools;
+    if (scanner) scanner.visible = tool === 'scanner';
+    if (saw) saw.visible = tool === 'saw';
   }
 
   handleMouse(deltaX, deltaY) {

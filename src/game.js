@@ -15,12 +15,13 @@ const MOVE_MODES = new Set(['third', 'build', 'terrain']);
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class Game {
-  constructor(canvas) {
+  constructor(canvas, assets = null) {
     this.canvas = canvas;
+    this.assets = assets;
     this.state = createInitialState();
     this.trees = generateForest();
-    this.world = new ForestWorld(canvas, this.trees);
-    this.player = new Player(this.world.scene, this.world.camera, this.world.terrain);
+    this.world = new ForestWorld(canvas, this.trees, assets);
+    this.player = new Player(this.world.scene, this.world.camera, this.world.terrain, assets);
     this.audio = new Soundscape();
     this.ui = new GameUI();
     this.ui.bind(this);
@@ -29,6 +30,7 @@ export class Game {
     this.helpReturnMode = 'third';
     this.started = false;
     this.tool = 'scanner';
+    this.player.setTool(this.tool);
     this.keys = {};
     this.targetTree = null;
     this.felling = null;
@@ -224,6 +226,7 @@ export class Game {
   selectTool(tool) {
     if (this.mode !== 'third') return;
     this.tool = tool;
+    this.player.setTool(tool);
     this.ui.setTool(tool, this.state);
     this.ui.hideScan();
   }
@@ -590,6 +593,7 @@ export class Game {
     this.hoverAnomaly = null;
     this.world.prepareAnalysis();
     this.player.setAnalysisCamera(this.world.getStumpPosition(tree), tree.radius);
+    this.world.setAnalysisTool(true);
     this.ui.showAnalysis(tree);
     if (document.pointerLockElement === this.canvas) document.exitPointerLock();
     this.audio.ping();
@@ -644,6 +648,7 @@ export class Game {
   exitAnalysis(requestLock = true) {
     if (this.mode !== 'analysis') return;
     this.ui.hideAnalysis();
+    this.world.setAnalysisTool(false);
     this.mode = 'third';
     this.analysisTree = null;
     this.hoverAnomaly = null;
