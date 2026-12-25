@@ -9,6 +9,8 @@ export class Player {
     this.pitch = 0.38;
     this.position = new THREE.Vector3(0, terrain.heightAt(0, 12), 12);
     this.forward = new THREE.Vector3(0, 0, -1);
+    this.velocity = new THREE.Vector3();
+    this.cameraLookAt = this.position.clone().add(new THREE.Vector3(0, 1.45, 0));
     this.moving = false;
     this.speed = 0;
     this.slope = 0;
@@ -17,7 +19,7 @@ export class Player {
     this.mesh.position.copy(this.position);
     scene.add(this.mesh);
     this.camera.position.set(0, this.position.y + 5, 19);
-    this.camera.lookAt(this.position.x, this.position.y + 1.5, this.position.z);
+    this.camera.lookAt(this.cameraLookAt);
   }
 
   createMesh() {
@@ -65,30 +67,33 @@ export class Player {
 
   update(dt, keys, dragMass = 0, canMove = true) {
     const forward = this.getForward().clone();
-    const right = new THREE.Vector3(forward.z, 0, -forward.x);
+    const right = new THREE.Vector3(-forward.z, 0, forward.x);
     const direction = new THREE.Vector3();
     if (canMove) {
       const vertical = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
       const horizontal = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
       direction.addScaledVector(forward, vertical).addScaledVector(right, horizontal);
     }
-    this.moving = direction.lengthSq() > 0;
-    if (this.moving) direction.normalize();
+    const hasInput = direction.lengthSq() > 0;
+    if (hasInput) direction.normalize();
     this.slope = this.terrain.slopeAt(this.position.x, this.position.z);
-    let speed = keys.ShiftLeft || keys.ShiftRight ? 7.4 : 5.1;
-    speed /= 1 + dragMass * 0.17;
-    if (dragMass > 1.4 && this.slope > 0.72) speed *= 0.28;
-    this.speed = this.moving ? speed : 0;
-    if (this.moving) {
-      this.position.addScaledVector(direction, speed * dt);
-      this.position.x = THREE.MathUtils.clamp(this.position.x, -80, 80);
-      this.position.z = THREE.MathUtils.clamp(this.position.z, -80, 80);
-      this.walkTime += dt * speed * 2.2;
-    }
+    let maximumSpeed = keys.ShiftLeft || keys.ShiftRight ? 8.2 : 5.8;
+    maximumSpeed /= 1 + dragMass * 0.12;
+    if (dragMass > 1.4 && this.slope > 0.72) maximumSpeed *= 0.45;
+    const targetVelocity = direction.multiplyScalar(maximumSpeed);
+    const response = hasInput ? 18 : 22;
+    this.velocity.lerp(targetVelocity, 1 - Math.exp(-dt * response));
+    if (this.velocity.lengthSq() < 0.0025) this.velocity.set(0, 0, 0);
+    this.position.addScaledVector(this.velocity, dt);
+    this.position.x = THREE.MathUtils.clamp(this.position.x, -80, 80);
+    this.position.z = THREE.MathUtils.clamp(this.position.z, -80, 80);
     this.position.y = this.terrain.heightAt(this.position.x, this.position.z);
+    this.speed = this.velocity.length();
+    this.moving = this.speed > 0.2;
+    if (this.moving) this.walkTime += dt * this.speed * 2.4;
     this.mesh.position.copy(this.position);
     this.mesh.rotation.y = this.yaw;
-    const swing = this.moving ? Math.sin(this.walkTime) * 0.55 : 0;
+    const swing = this.moving ? Math.sin(this.walkTime) * Math.min(0.55, this.speed * 0.1) : 0;
     this.mesh.userData.legs[0].rotation.x = swing;
     this.mesh.userData.legs[1].rotation.x = -swing;
     this.mesh.userData.arm.rotation.x = -swing * 0.7;
@@ -96,23 +101,31 @@ export class Player {
 
   updateCamera(dt) {
     const forward = this.getForward();
-    const distance = 6.8;
+    const distance = 6.4;
     const desired = this.position.clone().addScaledVector(forward, -distance);
     desired.y += 3.2 + this.pitch * 4;
     const ground = this.terrain.heightAt(desired.x, desired.z) + 1;
     desired.y = Math.max(desired.y, ground);
-    const blend = 1 - Math.exp(-dt * 10);
-    this.camera.position.lerp(desired, blend);
-    const lookAt = this.position.clone().addScaledVector(forward, 2.4);
-    lookAt.y += 1.45;
-    this.camera.lookAt(lookAt);
+    this.camera.position.lerp(desired, 1 - Math.exp(-dt * 14));
+    const lookTarget = this.position.clone().addScaledVector(forward, 2.4);
+    lookTarget.y += 1.45;
+    this.cameraLookAt.lerp(lookTarget, 1 - Math.exp(-dt * 18));
+    this.camera.lookAt(this.cameraLookAt);
     this.mesh.visible = true;
+  }
+
+  stop() {
+    this.velocity.set(0, 0, 0);
+    this.speed = 0;
+    this.moving = false;
   }
 
   setAnalysisCamera(stumpPosition, radius) {
     const distance = Math.max(3.2, radius * 3.4 + 1.8);
     this.camera.position.set(stumpPosition.x, stumpPosition.y + distance, stumpPosition.z + distance * 0.72);
-    this.camera.lookAt(stumpPosition);
+    this.cameraLookAt.copy(stumpPosition);
+    this.camera.lookAt(this.cameraLookAt);
+    this.stop();
     this.mesh.visible = false;
   }
 }

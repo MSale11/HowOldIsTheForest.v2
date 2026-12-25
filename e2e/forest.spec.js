@@ -8,6 +8,20 @@ async function startGame(page) {
   });
   await page.goto('/');
   await page.waitForFunction(() => Boolean(window.__FOREST_GAME__));
+  const layout = await page.evaluate(() => {
+    const screen = getComputedStyle(document.getElementById('start-screen'));
+    const card = document.querySelector('.start-card').getBoundingClientRect();
+    return {
+      justify: screen.justifyContent,
+      centerDelta: Math.abs((card.left + card.right) / 2 - window.innerWidth / 2),
+      titleSize: Number.parseFloat(getComputedStyle(document.querySelector('.start-card h1')).fontSize),
+      leadSize: Number.parseFloat(getComputedStyle(document.querySelector('.start-lead')).fontSize)
+    };
+  });
+  expect(layout.justify).toBe('center');
+  expect(layout.centerDelta).toBeLessThan(2);
+  expect(layout.titleSize).toBeGreaterThanOrEqual(60);
+  expect(layout.leadSize).toBeGreaterThanOrEqual(18);
   await page.screenshot({ path: '/tmp/forest-start.png' });
   await page.click('#start-button');
   await page.waitForFunction(() => window.__FOREST_GAME__.started);
@@ -59,8 +73,50 @@ test('starts the 3D world without browser errors', async ({ page }) => {
   await page.keyboard.up('w');
   const afterMove = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
   expect(Math.hypot(afterMove[0] - beforeMove[0], afterMove[2] - beforeMove[2])).toBeGreaterThan(0.1);
+  await page.waitForTimeout(300);
+  const right = await page.evaluate(() => {
+    const forward = window.__FOREST_GAME__.player.getForward();
+    return { x: -forward.z, z: forward.x };
+  });
+  const beforeRight = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
+  await page.keyboard.down('d');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('d');
+  await page.waitForTimeout(300);
+  const afterRight = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
+  const rightDot = (afterRight[0] - beforeRight[0]) * right.x + (afterRight[2] - beforeRight[2]) * right.z;
+  expect(rightDot).toBeGreaterThan(0.1);
+  const beforeLeft = afterRight;
+  await page.keyboard.down('a');
+  await page.waitForTimeout(300);
+  await page.keyboard.up('a');
+  await page.waitForTimeout(300);
+  const afterLeft = await page.evaluate(() => window.__FOREST_GAME__.player.position.toArray());
+  const leftDot = (afterLeft[0] - beforeLeft[0]) * right.x + (afterLeft[2] - beforeLeft[2]) * right.z;
+  expect(leftDot).toBeLessThan(-0.1);
   await page.screenshot({ path: '/tmp/forest-game.png' });
   expect(errors).toEqual([]);
+});
+
+test('keeps the start menu usable at laptop height', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto('/');
+  await page.waitForFunction(() => Boolean(window.__FOREST_GAME__));
+  const layout = await page.evaluate(() => {
+    const button = document.getElementById('start-button').getBoundingClientRect();
+    const card = document.querySelector('.start-card');
+    return {
+      buttonTop: button.top,
+      buttonBottom: button.bottom,
+      viewportHeight: window.innerHeight,
+      cardClientHeight: card.clientHeight,
+      cardScrollHeight: card.scrollHeight
+    };
+  });
+  await page.screenshot({ path: '/tmp/forest-start-720.png' });
+  expect(layout.buttonTop).toBeGreaterThanOrEqual(0);
+  expect(layout.buttonBottom).toBeLessThanOrEqual(layout.viewportHeight);
+  expect(layout.cardScrollHeight).toBeLessThanOrEqual(layout.cardClientHeight + 1);
 });
 
 test('plays felling, block decision, capsule delivery and payout', async ({ page }) => {

@@ -319,14 +319,14 @@ export class Game {
   getNearbyInteraction() {
     let best = null;
     const consoleDistance = distance2D(this.player.position, this.world.consolePosition);
-    if (consoleDistance < 3.6) best = { type: 'console', distance: consoleDistance };
+    if (consoleDistance < 4.2) best = { type: 'console', distance: consoleDistance };
     for (const tree of this.trees) {
       if (tree.delivered || tree.status === 'falling') continue;
       const view = this.world.treeViews.get(tree.id);
       const stumpDistance = distance2D(this.player.position, view.basePosition);
       if (tree.status === 'standing') {
         const distance = stumpDistance - tree.radius;
-        if (distance < 4.2 && (!best || distance < best.distance)) best = { type: 'tree', tree, area: 'standing', distance };
+        if (distance < 5 && (!best || distance < best.distance)) best = { type: 'tree', tree, area: 'standing', distance };
         continue;
       }
       if (tree.status !== 'felled') continue;
@@ -334,7 +334,7 @@ export class Game {
       const cargoDistance = distance2D(this.player.position, cargoPosition);
       const useCargo = cargoDistance < stumpDistance;
       const distance = Math.min(stumpDistance, cargoDistance) - tree.radius;
-      if (distance < 4.8 && (!best || distance < best.distance)) {
+      if (distance < 5.6 && (!best || distance < best.distance)) {
         const area = useCargo ? tree.cargo ? 'cargo' : 'log' : 'stump';
         best = { type: 'tree', tree, area, distance };
       }
@@ -414,7 +414,7 @@ export class Game {
     }
     const view = this.world.treeViews.get(tree.id);
     const distance = distance2D(this.player.position, view.basePosition);
-    if (distance > 5.5 + tree.radius) {
+    if (distance > 6.2 + tree.radius) {
       this.ui.toast('Zu weit vom Stamm entfernt', 'Gehe näher heran, um sicher zu sägen.');
       return;
     }
@@ -1092,6 +1092,7 @@ export class Game {
     const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
     this.lastFrame = now;
     this.elapsed += dt;
+    if (!MOVE_MODES.has(this.mode)) this.player.stop();
     if (MOVE_MODES.has(this.mode)) {
       const dragMass = this.draggedTree?.cargo.mass ?? 0;
       this.player.update(dt, this.keys, dragMass, true);
