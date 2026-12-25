@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#10251d" />
+    <meta name="description" content="Holz & Chronik – ein cozy 3D-Waldprototyp über Jahresringe, Logistik und die Geschichte eines Planeten." />
+    <title>How old is the forest – Holz & Chronik</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main id="game" aria-label="3D-Spielwelt">
+      <canvas id="world"></canvas>
+    </main>
+    <div class="vignette" aria-hidden="true"></div>
+
+    <header id="hud" class="hud hidden">
+      <div class="brand">
+        <span class="brand-rings" aria-hidden="true"><i></i><i></i><i></i></span>
+        <div><strong>HOW OLD IS THE FOREST</strong><small>HOLZ & CHRONIK · PROTOTYP 0.1</small></div>
+      </div>
+      <div class="resources" aria-label="Spielressourcen">
+        <div class="resource"><span class="resource-icon credit-icon">◆</span><div><small>CREDITS</small><strong id="credits">70</strong></div></div>
+        <div class="resource"><span class="resource-icon botanik-icon">⌁</span><div><small>BOTANIK · <span id="level">STUFE 1</span></small><strong id="botanik">0 XP</strong></div></div>
+        <div class="resource"><span class="resource-icon chronology-icon">◎</span><div><small>CHRONOLOGIE</small><strong id="chronology">0 Funde</strong></div></div>
+        <div class="resource capsule-resource"><span class="resource-icon">⬡</span><div><small>KAPSEL</small><strong id="capsule-count">0 / 6</strong></div></div>
+      </div>
+      <div class="hud-actions">
+        <button id="audio-button" class="icon-button" title="Ton umschalten (M)" aria-label="Ton umschalten">♪</button>
+        <button id="help-button" class="icon-button" title="Hilfe (H)" aria-label="Hilfe öffnen">?</button>
+      </div>
+    </header>
+
+    <aside id="objective" class="objective panel hidden">
+      <div class="eyebrow"><span id="objective-step">ERSTER AUFBRUCH</span><span class="objective-dot"></span></div>
+      <strong id="objective-title">Den Wald lesen</strong>
+      <p id="objective-text">Wähle den Scanner und pinge einen Baum an.</p>
+      <div class="level-track"><span id="level-progress"></span></div>
+      <small id="level-label">15 XP bis zu Botanik Stufe 2</small>
+    </aside>
+
+    <div id="tool-belt" class="tool-belt hidden">
+      <div class="tool-slot" data-tool="scanner"><kbd>1</kbd><span class="tool-symbol">⌖</span><div><strong>Scanner</strong><small>Art · Alter · Wert</small></div></div>
+      <div class="tool-slot" data-tool="saw"><kbd>2</kbd><span class="tool-symbol">⋀</span><div><strong>Säge <span id="saw-level">St. 1</span></strong><small>Fällen · Zerteilen</small></div></div>
+      <div class="tool-hint"><kbd>Q</kbd><kbd>E</kbd><span>wechseln</span></div>
+    </div>
+
+    <div id="crosshair" class="crosshair hidden" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="world-cursor" class="world-cursor hidden" aria-hidden="true"><span></span></div>
+    <div id="interaction-prompt" class="interaction-prompt hidden"><kbd id="prompt-key">LMB</kbd><span id="prompt-text"></span></div>
+    <div id="mode-label" class="mode-label hidden"></div>
+
+    <section id="scan-card" class="scan-card panel hidden" aria-live="polite">
+      <div class="eyebrow">HAND-SCANNER · <span id="scan-distance">12 M</span></div>
+      <div class="scan-heading"><span id="scan-species-icon" class="species-icon">♠</span><div><h2 id="scan-name">Pioneer-Fichte</h2><p id="scan-description"></p></div></div>
+      <div class="scan-grid">
+        <div><small>GESCHÄTZTES ALTER</small><strong id="scan-age">–</strong></div>
+        <div><small>ROHHOLZWERT</small><strong id="scan-value">–</strong></div>
+        <div><small>SÄGE</small><strong id="scan-saw">Stufe 1</strong></div>
+      </div>
+      <div id="scan-anomaly-note" class="scan-note"></div>
+    </section>
+
+    <section id="analysis-hud" class="analysis-hud hidden">
+      <div class="analysis-top panel">
+        <div><span class="eyebrow">RING-ANALYSE · SCAN-STUFE 2</span><h2 id="analysis-title">Frischer Querschnitt</h2></div>
+        <button id="analysis-close" class="text-button">Zurück <kbd>Esc</kbd></button>
+      </div>
+      <div class="ring-counter panel">
+        <small>AUTO-ZÄHLER</small>
+        <strong><span id="ring-count">0</span><em> / <span id="ring-total">0</span></em></strong>
+        <div class="ring-track"><span id="ring-progress"></span></div>
+        <p id="ring-hint">Fahre mit der Maus von der Rinde zur Mitte.</p>
+      </div>
+      <div id="anomaly-prompt" class="anomaly-prompt panel hidden">
+        <span id="anomaly-swatch"></span><div><small>ANOMALIE ERKANNT</small><strong id="anomaly-name"></strong><p id="anomaly-description"></p></div><kbd>LMB</kbd>
+      </div>
+      <div class="analysis-footer">Maus: Ringe abtasten · LMB: Anomalie markieren · Esc: zurück in die Third-Person</div>
+    </section>
+
+    <section id="minigame" class="minigame panel hidden">
+      <div class="eyebrow">FÄLLMINIGAME · <span id="felling-tree-name"></span></div>
+      <h2>Im Rhythmus sägen</h2>
+      <p>Drücke <kbd>LMB</kbd> oder <kbd>Space</kbd>, wenn die Klinge im grünen Fenster ist.</p>
+      <div class="saw-track"><div id="saw-zone" class="saw-zone"></div><div id="saw-marker" class="saw-marker"></div></div>
+      <div class="saw-meta"><span id="saw-hits">0 / 3 saubere Schnitte</span><span id="saw-feedback">Bereit …</span></div>
+    </section>
+
+    <section id="build-bar" class="build-bar panel hidden">
+      <div><span class="eyebrow">BAU-MODUS</span><strong>Logistik segmentweise planen</strong></div>
+      <button class="build-option active" data-build="chute"><kbd>1</kbd><span>Rutsche<small>12 ◆ · Physik</small></span></button>
+      <button class="build-option" data-build="cable" id="cable-build-option"><kbd>2</kbd><span>Seilbahn<small>35 ◆ · Terminal</small></span></button>
+      <div class="build-help"><span><kbd>LMB</kbd> bauen</span><span><kbd>R</kbd> rotieren</span><span><kbd>X</kbd> zurückbauen</span><span><kbd>B</kbd> fertig</span></div>
+    </section>
+
+    <section id="terrain-bar" class="build-bar panel hidden">
+      <div><span class="eyebrow">TERRAIN-MODUS</span><strong>Freestyle für unberechenbare Stämme</strong></div>
+      <button class="build-option active" data-terrain="ramp"><kbd>1</kbd><span>Rampe<small>5 ◆ · anheben</small></span></button>
+      <button class="build-option" data-terrain="ditch"><kbd>2</kbd><span>Graben<small>5 ◆ · absenken</small></span></button>
+      <div class="build-help"><span><kbd>LMB</kbd> formen</span><span><kbd>T</kbd> fertig</span></div>
+    </section>
+
+    <div id="moment-banner" class="moment-banner hidden"><span>CHRONIK-MOMENT</span><strong id="moment-title"></strong><p id="moment-text"></p></div>
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <section id="start-screen" class="overlay start-screen">
+      <div class="start-card">
+        <div class="start-kicker"><span></span> EIN COZY 3D-PROTOTYP <span></span></div>
+        <div class="title-rings" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+        <h1>How old is<br /><em>the forest?</em></h1>
+        <p class="start-lead">Jeder Baum ist Geld und Zeitzeuge. Fälle ihn, lies seine Ringe – und entscheide, was von der Geschichte des Planeten übrig bleibt.</p>
+        <div class="feature-row"><span>♠ 4 Baumarten</span><span>◎ Ring-Chronik</span><span>⌁ Logistik bauen</span></div>
+        <button id="start-button" class="primary-button">Wald betreten <span>→</span></button>
+        <div class="start-controls"><span><kbd>WASD</kbd> bewegen</span><span><kbd>Maus</kbd> umsehen</span><span><kbd>LMB</kbd> Werkzeug</span><span><kbd>Tab</kbd> Terminal</span></div>
+        <small class="start-note">Kopfhörer empfohlen · Kein Timer · Kein Fail-State · H für Hilfe</small>
+      </div>
+      <div class="start-footer"><span>PLANET KEPLER-186F · ZWEITE ERNTE</span><span>PROCEDURAL LOW-POLY WORLD</span></div>
+    </section>
+
+    <section id="pause-screen" class="overlay hidden">
+      <div class="small-modal panel"><span class="eyebrow">DAS CAMP WARTET</span><h2>Pause im Blattwerk</h2><p>Es gibt keinen Zeitdruck. Setze dich fort, wann du bereit bist.</p><button id="resume-button" class="primary-button">Weiter im Wald</button></div>
+    </section>
+
+    <section id="decision-screen" class="overlay hidden">
+      <div class="decision-modal">
+        <span class="eyebrow">RISIKO & ERTRAG · <span id="decision-tree-name"></span></span>
+        <h2>Was zerstörst du dabei?</h2>
+        <p id="decision-intro">Die Markierung ist erst gesichert, wenn die Ladung die Kapsel erreicht.</p>
+        <div class="decision-grid">
+          <button id="chop-button" class="decision-card chop-card"><span class="decision-icon">╱╱╱</span><small>SCHNELLES GELD</small><strong>Klein hacken</strong><p>+35 % Credits · leichter Transport</p><ul id="chop-consequences"></ul><span class="decision-action">Hackgut vorbereiten →</span></button>
+          <button id="block-button" class="decision-card block-card"><span class="decision-icon">◎</span><small>CHRONIK SICHERN</small><strong>Block sichern</strong><p>Ringfolge & Position bleiben erhalten</p><ul id="block-consequences"></ul><span class="decision-action">Chronik-Block vorbereiten →</span></button>
+        </div>
+        <button id="decision-cancel" class="text-button">Noch einmal am Querschnitt nachsehen</button>
+      </div>
+    </section>
+
+    <section id="terminal" class="overlay hidden">
+      <div class="terminal-shell">
+        <header class="terminal-header"><div class="brand"><span class="brand-rings"><i></i><i></i><i></i></span><div><strong>CAMP TERMINAL</strong><small>KAPSEL 01 · UMSCHLAGPLATZ</small></div></div><div class="terminal-status"><i></i> SYSTEME BEREIT</div><button id="terminal-close" class="icon-button">×</button></header>
+        <nav class="terminal-nav"><button class="active" data-tab="overview">Übersicht</button><button data-tab="chronicle">Chronik <span id="find-nav-count">0</span></button><button data-tab="fieldguide">Feldführer & Steuerung</button></nav>
+        <div class="terminal-body">
+          <section id="tab-overview" class="terminal-tab active">
+            <div class="terminal-grid">
+              <div class="terminal-main">
+                <section class="terminal-section"><div class="section-heading"><div><span class="eyebrow">AUSWERTUNG</span><h2>Aktuelle Kapselladung</h2></div><span id="terminal-capsule-count">0 / 6</span></div><div id="manifest-list" class="manifest-list"></div><div class="capsule-actions"><button id="launch-button" class="primary-button">Kapsel starten & auszahlen</button><label class="toggle-label"><input id="auto-launch" type="checkbox" /> Bei Füllung automatisch starten</label></div></section>
+                <section class="terminal-section"><div class="section-heading"><div><span class="eyebrow">FORSCHUNG & BAU</span><h2>Prototyp-Freischaltungen</h2></div></div><div id="unlock-list" class="unlock-list"></div></section>
+              </div>
+              <aside class="terminal-side"><section class="terminal-section stats-section"><span class="eyebrow">CAMP-STATISTIK</span><div id="terminal-stats"></div></section><section class="terminal-section"><span class="eyebrow">CAMP-AUSBAU</span><div class="camp-stage active"><i>1</i><div><strong>Umschlagplatz</strong><small>Kapsel · Lager · Kran</small></div></div><div class="camp-stage" id="camp-stage-2"><i>2</i><div><strong>Schnittstation</strong><small>Platzhalter für Scan-Stufe 3</small></div></div><div class="camp-stage"><i>3</i><div><strong>Verarbeitungsfabrik</strong><small>Spätgame-Platzhalter</small></div></div></section><section class="terminal-section settings-section"><label class="toggle-label"><input id="auto-camera" type="checkbox" /> Automatische Ring-Kamera</label><label class="toggle-label"><input id="terminal-audio" type="checkbox" /> Umgebungston</label></section></aside>
+            </div>
+          </section>
+          <section id="tab-chronicle" class="terminal-tab">
+            <div class="section-heading"><div><span class="eyebrow">DER KATALOG IST DAS GESCHICHTSBUCH</span><h2>Planeten-Chronik</h2></div><span id="chronicle-completion">0 / 6 Abschnitte</span></div>
+            <div id="timeline" class="timeline"></div>
+            <div class="chronicle-grid"><section class="terminal-section"><div class="section-heading"><h3>Gesicherte Funde</h3></div><div id="finds-list" class="finds-list"></div></section><section class="terminal-section"><div class="section-heading"><h3>Anomalie-Katalog</h3></div><div id="anomaly-catalog" class="anomaly-catalog"></div></section></div>
+          </section>
+          <section id="tab-fieldguide" class="terminal-tab">
+            <div class="fieldguide-grid"><section class="terminal-section"><span class="eyebrow">BAUMARTEN</span><h2>Der Wald auf einen Blick</h2><div id="species-guide" class="species-guide"></div></section><section class="terminal-section"><span class="eyebrow">STEUERUNG</span><h2>Werkzeug in der Hand</h2><div class="controls-grid"><span><kbd>WASD</kbd> Bewegen</span><span><kbd>Maus</kbd> Umsehen</span><span><kbd>Shift</kbd> Schnell gehen</span><span><kbd>LMB</kbd> Hauptwerkzeug</span><span><kbd>RMB</kbd> Scanner-Ping</span><span><kbd>1</kbd><kbd>2</kbd> Scanner / Säge</span><span><kbd>Q</kbd><kbd>E</kbd> Werkzeug wechseln</span><span><kbd>F</kbd> Greifen / schleppen</span><span><kbd>B</kbd> Bau-Modus</span><span><kbd>T</kbd> Terrain-Modus</span><span><kbd>Tab</kbd> Terminal</span><span><kbd>M</kbd> Ton</span><span><kbd>H</kbd> Diese Hilfe</span><span><kbd>Esc</kbd> Zurück / Pause</span></div><div class="guide-note"><strong>Die wichtige Regel</strong><p>Grob-Anomalien überleben das Hacken, verlieren aber Kontext. Feine Bernstein-Taschen werden beim Hacken oder durch schwere Transportschäden zerstört. Markiere Funde deshalb vor der Entscheidung am Querschnitt.</p></div></section></div>
+          </section>
+        </div>
+        <footer class="terminal-footer"><span>KEINE QUOTEN · KEIN VERFALL · FREIES PACING</span><span><kbd>Tab</kbd> Terminal schließen</span></footer>
+      </div>
+    </section>
+
+    <section id="help-screen" class="overlay hidden">
+      <div class="help-modal panel"><button id="help-close" class="icon-button help-close">×</button><span class="eyebrow">FELDNOTIZEN</span><h2>Dein erster Tag im Wald</h2><div class="help-loop"><div><i>01</i><strong>Scannen</strong><p>Scanner wählen und einen Baum mit LMB oder RMB anpingen.</p></div><div><i>02</i><strong>Fällen</strong><p>Säge wählen, nah herantreten und im grünen Fenster sägen.</p></div><div><i>03</i><strong>Lesen</strong><p>Am Stumpf scannen. Mit dem Ring-Zähler Anomalien markieren.</p></div><div><i>04</i><strong>Entscheiden</strong><p>Am Stamm LMB: hacken für Geld oder als Block sichern.</p></div><div><i>05</i><strong>Transportieren</strong><p>F zum Schleppen. B baut Rutschen und später Seilbahnen.</p></div><div><i>06</i><strong>Auszahlen</strong><p>Tab öffnet das Terminal. Dort Kapsel starten und Upgrades kaufen.</p></div></div><button id="help-resume" class="primary-button">Verstanden</button></div>
+    </section>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
